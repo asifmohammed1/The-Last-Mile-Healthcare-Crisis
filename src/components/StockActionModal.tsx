@@ -1,8 +1,12 @@
-import { Clinic, InventoryForecast } from '../types/inventory.ts';
-import { AddMedicinePayload } from '../hooks/useInventoryStore.ts';
+import {
+  type AddMedicinePayload,
+  type Clinic,
+  type InventoryForecast,
+} from '../types/inventory.ts';
 import { ModalShell } from './modals/ModalShell.tsx';
 import { AddMedicineForm } from './modals/AddMedicineForm.tsx';
 import { StockTransactionForm } from './modals/StockTransactionForm.tsx';
+import { UI_BUTTON_DANGER, UI_BUTTON_SECONDARY } from './ui/styles.ts';
 
 export type ModalRequest =
   | { readonly kind: 'dispense'; readonly forecast: InventoryForecast }
@@ -57,11 +61,7 @@ export function StockActionModal({
             in this browser will be cleared.
           </p>
           <div className="flex items-center justify-end gap-3">
-            <button
-              type="button"
-              onClick={onClose}
-              className="min-h-10 px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-md cursor-pointer"
-            >
+            <button type="button" onClick={onClose} className={UI_BUTTON_SECONDARY}>
               Cancel
             </button>
             <button
@@ -70,7 +70,7 @@ export function StockActionModal({
                 onConfirmReset();
                 onClose();
               }}
-              className="min-h-10 px-4 py-2 text-sm font-medium text-white bg-red-700 hover:bg-red-800 rounded-md cursor-pointer"
+              className={UI_BUTTON_DANGER}
             >
               Reset Baseline Data
             </button>

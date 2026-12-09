@@ -1,9 +1,9 @@
 import { useMemo } from 'react';
 import {
-  Clinic,
-  DispatchStatus,
-  InventoryForecast,
-  ResupplyOrder,
+  type Clinic,
+  type DispatchStatus,
+  type InventoryForecast,
+  type ResupplyOrder,
   RiskLevel,
 } from '../types/inventory.ts';
 import { ClinicNetworkGrid } from './dispatch/ClinicNetworkGrid.tsx';

@@ -1,54 +1,27 @@
 import { useCallback, useEffect, useMemo, useReducer, useState } from 'react';
 import {
+  type AddMedicinePayload,
   DispatchStatus,
-  InventoryForecast,
-  MedicineCategory,
-  PersistedInventoryState,
-  ScenarioParameters,
+  type InventoryForecast,
+  type PersistedInventoryState,
+  type ScenarioParameters,
 } from '../types/inventory.ts';
 import {
   forecastInventoryItem,
-  NetworkSummaryMetrics,
-  RISK_PRIORITY,
+  type NetworkSummaryMetrics,
   summarizeNetworkHealth,
 } from '../domain/forecasting.ts';
+import { compareForecasts } from '../domain/inventoryQuery.ts';
 import { createSeedState } from '../data/seedData.ts';
-import { STORAGE_CONFIG, UI_CONFIG } from '../config/constants.ts';
-import { isValidPersistedState, safeParsePersistedJson } from '../utils/validation.ts';
+import {
+  loadPersistedInventory,
+  savePersistedInventory,
+} from '../utils/storage.ts';
 import { inventoryReducer } from './inventoryReducer.ts';
+import { useToast } from './useToast.ts';
 
-function loadInitialState(): PersistedInventoryState {
-  if (typeof window === 'undefined' || !window.localStorage) {
-    return createSeedState();
-  }
-
-  try {
-    const raw = window.localStorage.getItem(STORAGE_CONFIG.KEY);
-    if (!raw) {
-      return createSeedState();
-    }
-    const parsed = safeParsePersistedJson(raw);
-    if (isValidPersistedState(parsed)) {
-      return parsed;
-    }
-    window.localStorage.removeItem(STORAGE_CONFIG.KEY);
-    return createSeedState();
-  } catch {
-    return createSeedState();
-  }
-}
-
-export interface AddMedicinePayload {
-  readonly clinicId: string;
-  readonly name: string;
-  readonly genericCode: string;
-  readonly category: MedicineCategory;
-  readonly unit: string;
-  readonly currentStock: number;
-  readonly avgDailyUsage: number;
-  readonly lotNumber: string;
-  readonly expiryDate: string;
-  readonly coldChainRequired: boolean;
+function initializeInventoryState(): PersistedInventoryState {
+  return loadPersistedInventory() ?? createSeedState();
 }
 
 export interface InventoryStoreResult {
@@ -68,39 +41,29 @@ export interface InventoryStoreResult {
 }
 
 /**
- * Primary state hook managing MedReach inventory, predictive analytics memoization,
- * safe localStorage persistence, and polite screen-reader status notifications.
+ * Primary state hook orchestrating inventory mutations, memoized predictive
+ * forecasts, decoupled storage sync, and accessible status notifications.
  */
 export function useInventoryStore(): InventoryStoreResult {
-  const [state, dispatch] = useReducer(inventoryReducer, undefined, loadInitialState);
+  const [state, dispatch] = useReducer(
+    inventoryReducer,
+    undefined,
+    initializeInventoryState
+  );
   const [scenario, setScenario] = useState<ScenarioParameters>({
     extraDelayDays: 0,
     demandSurgePercent: 0,
   });
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const { toastMessage, showToast, dismissToast } = useToast();
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_CONFIG.KEY, JSON.stringify(state));
-    } catch {
-      // Storage quota or private browsing restriction; state remains live in memory
-    }
+    savePersistedInventory(state);
   }, [state]);
 
-  useEffect(() => {
-    if (!toastMessage) {
-      return undefined;
-    }
-    const timer = window.setTimeout(() => setToastMessage(null), UI_CONFIG.TOAST_DURATION_MS);
-    return () => window.clearTimeout(timer);
-  }, [toastMessage]);
-
-  const dismissToast = useCallback(() => setToastMessage(null), []);
-
-  const clinicLookup = useMemo(() => {
-    const map = new Map(state.clinics.map((clinic) => [clinic.id, clinic]));
-    return map;
-  }, [state.clinics]);
+  const clinicLookup = useMemo(
+    () => new Map(state.clinics.map((clinic) => [clinic.id, clinic])),
+    [state.clinics]
+  );
 
   const forecasts = useMemo<readonly InventoryForecast[]>(() => {
     const referenceDate = new Date();
@@ -108,23 +71,12 @@ export function useInventoryStore(): InventoryStoreResult {
 
     for (const item of state.items) {
       const clinic = clinicLookup.get(item.clinicId);
-      if (!clinic) {
-        continue;
+      if (clinic) {
+        computed.push(forecastInventoryItem(item, clinic, state.orders, scenario, referenceDate));
       }
-      computed.push(forecastInventoryItem(item, clinic, state.orders, scenario, referenceDate));
     }
 
-    computed.sort((a, b) => {
-      const riskDiff = RISK_PRIORITY[a.riskLevel] - RISK_PRIORITY[b.riskLevel];
-      if (riskDiff !== 0) {
-        return riskDiff;
-      }
-      const daysA = a.daysOfStockRemaining ?? Number.POSITIVE_INFINITY;
-      const daysB = b.daysOfStockRemaining ?? Number.POSITIVE_INFINITY;
-      return daysA - daysB;
-    });
-
-    return computed;
+    return computed.sort((a, b) => compareForecasts(a, b, 'risk'));
   }, [state.items, state.orders, clinicLookup, scenario]);
 
   const summary = useMemo(
@@ -132,70 +84,84 @@ export function useInventoryStore(): InventoryStoreResult {
     [forecasts, state.orders]
   );
 
-  const dispenseStock = useCallback((itemId: string, quantity: number, notes: string) => {
-    dispatch({
-      type: 'DISPENSE_STOCK',
-      itemId,
-      quantity,
-      notes,
-      timestamp: new Date().toISOString(),
-    });
-    setToastMessage(`Logged ${quantity} units dispensed and updated stockout forecast.`);
-  }, []);
+  const dispenseStock = useCallback(
+    (itemId: string, quantity: number, notes: string) => {
+      dispatch({
+        type: 'DISPENSE_STOCK',
+        itemId,
+        quantity,
+        notes,
+        timestamp: new Date().toISOString(),
+      });
+      showToast(`Logged ${quantity} units dispensed and updated stockout forecast.`);
+    },
+    [showToast]
+  );
 
-  const restockStock = useCallback((itemId: string, quantity: number, notes: string) => {
-    dispatch({
-      type: 'RESTOCK_STOCK',
-      itemId,
-      quantity,
-      notes,
-      timestamp: new Date().toISOString(),
-    });
-    setToastMessage(`Added ${quantity} restocked units to clinic inventory.`);
-  }, []);
+  const restockStock = useCallback(
+    (itemId: string, quantity: number, notes: string) => {
+      dispatch({
+        type: 'RESTOCK_STOCK',
+        itemId,
+        quantity,
+        notes,
+        timestamp: new Date().toISOString(),
+      });
+      showToast(`Added ${quantity} restocked units to clinic inventory.`);
+    },
+    [showToast]
+  );
 
-  const createDispatch = useCallback((itemId: string, quantity: number, notes: string) => {
-    const now = new Date();
-    dispatch({
-      type: 'CREATE_DISPATCH',
-      itemId,
-      quantity,
-      notes,
-      timestamp: now.toISOString(),
-      referenceDate: now,
-    });
-    setToastMessage(`Resupply dispatch requested for ${quantity} units.`);
-  }, []);
+  const createDispatch = useCallback(
+    (itemId: string, quantity: number, notes: string) => {
+      const now = new Date();
+      dispatch({
+        type: 'CREATE_DISPATCH',
+        itemId,
+        quantity,
+        notes,
+        timestamp: now.toISOString(),
+        referenceDate: now,
+      });
+      showToast(`Resupply dispatch requested for ${quantity} units.`);
+    },
+    [showToast]
+  );
 
-  const advanceDispatchStatus = useCallback((orderId: string, nextStatus: DispatchStatus) => {
-    dispatch({
-      type: 'ADVANCE_DISPATCH_STATUS',
-      orderId,
-      nextStatus,
-      timestamp: new Date().toISOString(),
-    });
-    setToastMessage(
-      nextStatus === DispatchStatus.DELIVERED
-        ? 'Delivery confirmed. Clinic stock count has been automatically replenished.'
-        : 'Dispatch status updated to In Transit.'
-    );
-  }, []);
+  const advanceDispatchStatus = useCallback(
+    (orderId: string, nextStatus: DispatchStatus) => {
+      dispatch({
+        type: 'ADVANCE_DISPATCH_STATUS',
+        orderId,
+        nextStatus,
+        timestamp: new Date().toISOString(),
+      });
+      showToast(
+        nextStatus === DispatchStatus.DELIVERED
+          ? 'Delivery confirmed. Clinic stock count has been automatically replenished.'
+          : 'Dispatch status updated to In Transit.'
+      );
+    },
+    [showToast]
+  );
 
-  const addMedicineItem = useCallback((payload: AddMedicinePayload) => {
-    dispatch({
-      type: 'ADD_MEDICINE_ITEM',
-      ...payload,
-      timestamp: new Date().toISOString(),
-    });
-    setToastMessage(`Added ${payload.name} to real-time clinic inventory.`);
-  }, []);
+  const addMedicineItem = useCallback(
+    (payload: AddMedicinePayload) => {
+      dispatch({
+        type: 'ADD_MEDICINE_ITEM',
+        ...payload,
+        timestamp: new Date().toISOString(),
+      });
+      showToast(`Added ${payload.name} to real-time clinic inventory.`);
+    },
+    [showToast]
+  );
 
   const resetDemoData = useCallback(() => {
-    const fresh = createSeedState(new Date());
-    dispatch({ type: 'RESET_STATE', nextState: fresh });
+    dispatch({ type: 'RESET_STATE', nextState: createSeedState(new Date()) });
     setScenario({ extraDelayDays: 0, demandSurgePercent: 0 });
-    setToastMessage('Inventory and dispatches reset to default baseline.');
-  }, []);
+    showToast('Inventory and dispatches reset to default baseline.');
+  }, [showToast]);
 
   return {
     state,

@@ -10,11 +10,11 @@ import {
 } from './forecasting.ts';
 import {
   AccessCondition,
-  Clinic,
+  type Clinic,
   DispatchStatus,
   MedicineCategory,
-  MedicineInventoryItem,
-  ResupplyOrder,
+  type MedicineInventoryItem,
+  type ResupplyOrder,
   RiskLevel,
 } from '../types/inventory.ts';
 

@@ -1,7 +1,9 @@
 import { Download, Plus, Search } from 'lucide-react';
-import { Clinic, RiskLevel } from '../../types/inventory.ts';
+import { type Clinic, RiskLevel } from '../../types/inventory.ts';
+import type { InventoryRiskFilter } from '../../domain/inventoryQuery.ts';
+import { UI_SELECT_CONTROL } from '../ui/styles.ts';
 
-export type InventoryRiskFilter = 'ALL' | 'URGENT' | RiskLevel.HEALTHY;
+export type { InventoryRiskFilter } from '../../domain/inventoryQuery.ts';
 
 interface InventoryToolbarProps {
   readonly totalCount: number;
@@ -97,7 +99,7 @@ export function InventoryToolbar({
             id="inventory-clinic-filter"
             value={clinicFilter}
             onChange={(e) => onClinicChange(e.target.value)}
-            className="w-full min-h-10 px-3 py-2 text-sm text-slate-900 bg-white border border-slate-300 rounded-md"
+            className={UI_SELECT_CONTROL}
           >
             <option value="ALL">All Clinics ({clinics.length})</option>
             {clinics.map((clinic) => (

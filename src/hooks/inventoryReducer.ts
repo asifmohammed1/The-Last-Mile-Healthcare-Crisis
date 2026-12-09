@@ -1,13 +1,14 @@
 import {
-  AuditEntry,
+  type AuditEntry,
   DispatchStatus,
-  MedicineCategory,
-  MedicineInventoryItem,
-  PersistedInventoryState,
-  ResupplyOrder,
+  type MedicineInventoryItem,
+  type PersistedInventoryState,
+  type ResupplyOrder,
   TransactionType,
 } from '../types/inventory.ts';
-import { ACCESS_DELAY_PENALTY_DAYS, addDaysIso } from '../domain/forecasting.ts';
+import type { InventoryAction } from '../types/actions.ts';
+import { ACCESS_DELAY_PENALTY_DAYS } from '../domain/forecasting.ts';
+import { addDaysIso } from '../utils/date.ts';
 import {
   FORECAST_CONFIG,
   STORAGE_CONFIG,
@@ -15,57 +16,17 @@ import {
 } from '../config/constants.ts';
 import { sanitizeTextInput } from '../utils/validation.ts';
 
-export type InventoryAction =
-  | {
-      readonly type: 'DISPENSE_STOCK';
-      readonly itemId: string;
-      readonly quantity: number;
-      readonly notes: string;
-      readonly timestamp: string;
-    }
-  | {
-      readonly type: 'RESTOCK_STOCK';
-      readonly itemId: string;
-      readonly quantity: number;
-      readonly notes: string;
-      readonly timestamp: string;
-    }
-  | {
-      readonly type: 'CREATE_DISPATCH';
-      readonly itemId: string;
-      readonly quantity: number;
-      readonly notes: string;
-      readonly timestamp: string;
-      readonly referenceDate: Date;
-    }
-  | {
-      readonly type: 'ADVANCE_DISPATCH_STATUS';
-      readonly orderId: string;
-      readonly nextStatus: DispatchStatus;
-      readonly timestamp: string;
-    }
-  | {
-      readonly type: 'ADD_MEDICINE_ITEM';
-      readonly clinicId: string;
-      readonly name: string;
-      readonly genericCode: string;
-      readonly category: MedicineCategory;
-      readonly unit: string;
-      readonly currentStock: number;
-      readonly avgDailyUsage: number;
-      readonly lotNumber: string;
-      readonly expiryDate: string;
-      readonly coldChainRequired: boolean;
-      readonly timestamp: string;
-    }
-  | {
-      readonly type: 'RESET_STATE';
-      readonly nextState: PersistedInventoryState;
-    };
+export type { InventoryAction } from '../types/actions.ts';
 
-function createRecordId(prefix: string, timestamp: string, sequence: number): string {
-  const digits = timestamp.replace(/[^0-9]/g, '').slice(-8);
-  return `${prefix}-${digits}-${sequence}`;
+let fallbackCounter = 0;
+
+function createRecordId(prefix: string, timestamp: string): string {
+  if (typeof globalThis.crypto?.randomUUID === 'function') {
+    return `${prefix}-${globalThis.crypto.randomUUID().slice(0, 8)}`;
+  }
+  fallbackCounter += 1;
+  const digits = timestamp.replace(/\D/g, '').slice(-8);
+  return `${prefix}-${digits}-${fallbackCounter}`;
 }
 
 function getClinicName(state: PersistedInventoryState, clinicId: string): string {
@@ -78,7 +39,7 @@ function prependAuditEntry(
 ): readonly AuditEntry[] {
   const fullEntry: AuditEntry = {
     ...entry,
-    id: createRecordId('aud', entry.timestamp, existingLog.length + 1),
+    id: createRecordId('aud', entry.timestamp),
   };
   return [fullEntry, ...existingLog].slice(0, STORAGE_CONFIG.MAX_AUDIT_ENTRIES);
 }
@@ -182,7 +143,7 @@ function handleCreateDispatch(
     `Preventive replenishment order (${leadDays}d estimated transit).`;
 
   const newOrder: ResupplyOrder = {
-    id: createRecordId('ord', action.timestamp, state.orders.length + 1),
+    id: createRecordId('ord', action.timestamp),
     itemId: target.id,
     clinicId: clinic.id,
     medicineName: target.name,
@@ -277,7 +238,7 @@ function handleAddMedicineItem(
   const safeDaily = Math.max(0, Math.floor(action.avgDailyUsage));
 
   const newItem: MedicineInventoryItem = {
-    id: createRecordId('inv', action.timestamp, state.items.length + 1),
+    id: createRecordId('inv', action.timestamp),
     clinicId: clinic.id,
     name: cleanName,
     genericCode: cleanCode,

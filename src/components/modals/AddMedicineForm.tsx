@@ -1,25 +1,30 @@
-import { FormEvent, useState } from 'react';
-import { Clinic, MedicineCategory } from '../../types/inventory.ts';
-import { AddMedicinePayload } from '../../hooks/useInventoryStore.ts';
-import { addDaysIso } from '../../domain/forecasting.ts';
+import { type FormEvent, useState } from 'react';
+import {
+  type AddMedicinePayload,
+  type Clinic,
+  MedicineCategory,
+} from '../../types/inventory.ts';
+import { addDaysIso } from '../../utils/date.ts';
 import { VALIDATION_LIMITS } from '../../config/constants.ts';
 import {
   isMedicineCategory,
-  NewMedicineDraft,
+  type NewMedicineDraft,
   parseBoundedInteger,
   sanitizeTextInput,
   validateNewMedicineDraft,
 } from '../../utils/validation.ts';
-import { FormField } from './FormField.tsx';
+import {
+  UI_BUTTON_PRIMARY,
+  UI_BUTTON_SECONDARY,
+  UI_SELECT_CONTROL,
+} from '../ui/styles.ts';
+import { FormField, TextInputField } from './FormField.tsx';
 
 interface AddMedicineFormProps {
   readonly clinics: readonly Clinic[];
   readonly onSubmit: (payload: AddMedicinePayload) => void;
   readonly onCancel: () => void;
 }
-
-const INPUT_CLASS =
-  'w-full min-h-10 px-3 py-2 text-sm bg-white border border-slate-300 rounded-md';
 
 /** Validated form for enrolling a new WHO Essential Medicine SKU at a remote clinic. */
 export function AddMedicineForm({ clinics, onSubmit, onCancel }: AddMedicineFormProps) {
@@ -91,7 +96,7 @@ export function AddMedicineForm({ clinics, onSubmit, onCancel }: AddMedicineForm
             onChange={(e) => updateField('clinicId', e.target.value)}
             aria-invalid={Boolean(errors.clinicId)}
             aria-describedby={errors.clinicId ? 'med-clinic-error' : undefined}
-            className={INPUT_CLASS}
+            className={UI_SELECT_CONTROL}
           >
             {clinics.map((c) => (
               <option key={c.id} value={c.id}>
@@ -101,38 +106,24 @@ export function AddMedicineForm({ clinics, onSubmit, onCancel }: AddMedicineForm
           </select>
         </FormField>
 
-        <FormField
+        <TextInputField
           id="med-name"
           label="Essential Medicine Name & Strength"
+          value={draft.name}
+          onChange={(v) => updateField('name', v)}
+          placeholder="e.g. Azithromycin 500mg Tablets"
           error={errors.name}
           className="sm:col-span-2"
-        >
-          <input
-            id="med-name"
-            type="text"
-            required
-            value={draft.name}
-            onChange={(e) => updateField('name', e.target.value)}
-            placeholder="e.g. Azithromycin 500mg Tablets"
-            aria-invalid={Boolean(errors.name)}
-            aria-describedby={errors.name ? 'med-name-error' : undefined}
-            className={INPUT_CLASS}
-          />
-        </FormField>
+        />
 
-        <FormField id="med-code" label="WHO / ATC Code" error={errors.genericCode}>
-          <input
-            id="med-code"
-            type="text"
-            required
-            value={draft.genericCode}
-            onChange={(e) => updateField('genericCode', e.target.value)}
-            placeholder="WHO-J01FA10"
-            aria-invalid={Boolean(errors.genericCode)}
-            aria-describedby={errors.genericCode ? 'med-code-error' : undefined}
-            className={INPUT_CLASS}
-          />
-        </FormField>
+        <TextInputField
+          id="med-code"
+          label="WHO / ATC Code"
+          value={draft.genericCode}
+          onChange={(v) => updateField('genericCode', v)}
+          placeholder="WHO-J01FA10"
+          error={errors.genericCode}
+        />
 
         <FormField id="med-category" label="Therapeutic Category">
           <select
@@ -143,7 +134,7 @@ export function AddMedicineForm({ clinics, onSubmit, onCancel }: AddMedicineForm
                 updateField('category', e.target.value);
               }
             }}
-            className={INPUT_CLASS}
+            className={UI_SELECT_CONTROL}
           >
             {Object.values(MedicineCategory).map((cat) => (
               <option key={cat} value={cat}>
@@ -153,76 +144,58 @@ export function AddMedicineForm({ clinics, onSubmit, onCancel }: AddMedicineForm
           </select>
         </FormField>
 
-        <FormField id="med-stock" label="Initial Stock Count" error={errors.currentStock}>
-          <input
-            id="med-stock"
-            type="number"
-            min={0}
-            max={VALIDATION_LIMITS.MAX_STOCK_QUANTITY}
-            required
-            value={draft.currentStock}
-            onChange={(e) => updateField('currentStock', e.target.value)}
-            aria-invalid={Boolean(errors.currentStock)}
-            aria-describedby={errors.currentStock ? 'med-stock-error' : undefined}
-            className={`${INPUT_CLASS} font-mono`}
-          />
-        </FormField>
+        <TextInputField
+          id="med-stock"
+          label="Initial Stock Count"
+          type="number"
+          min={0}
+          max={VALIDATION_LIMITS.MAX_STOCK_QUANTITY}
+          value={draft.currentStock}
+          onChange={(v) => updateField('currentStock', v)}
+          error={errors.currentStock}
+          monospace
+        />
 
-        <FormField id="med-unit" label="Dispensing Unit" error={errors.unit}>
-          <input
-            id="med-unit"
-            type="text"
-            required
-            value={draft.unit}
-            onChange={(e) => updateField('unit', e.target.value)}
-            placeholder="packs, vials, sachets"
-            aria-invalid={Boolean(errors.unit)}
-            aria-describedby={errors.unit ? 'med-unit-error' : undefined}
-            className={INPUT_CLASS}
-          />
-        </FormField>
+        <TextInputField
+          id="med-unit"
+          label="Dispensing Unit"
+          value={draft.unit}
+          onChange={(v) => updateField('unit', v)}
+          placeholder="packs, vials, sachets"
+          error={errors.unit}
+        />
 
-        <FormField id="med-daily" label="Baseline Daily Usage" error={errors.avgDailyUsage}>
-          <input
-            id="med-daily"
-            type="number"
-            min={0}
-            max={VALIDATION_LIMITS.MAX_DAILY_USAGE}
-            required
-            value={draft.avgDailyUsage}
-            onChange={(e) => updateField('avgDailyUsage', e.target.value)}
-            aria-invalid={Boolean(errors.avgDailyUsage)}
-            aria-describedby={errors.avgDailyUsage ? 'med-daily-error' : undefined}
-            className={`${INPUT_CLASS} font-mono`}
-          />
-        </FormField>
+        <TextInputField
+          id="med-daily"
+          label="Baseline Daily Usage"
+          type="number"
+          min={0}
+          max={VALIDATION_LIMITS.MAX_DAILY_USAGE}
+          value={draft.avgDailyUsage}
+          onChange={(v) => updateField('avgDailyUsage', v)}
+          error={errors.avgDailyUsage}
+          monospace
+        />
 
-        <FormField id="med-lot" label="Lot / Batch Number" error={errors.lotNumber}>
-          <input
-            id="med-lot"
-            type="text"
-            required
-            value={draft.lotNumber}
-            onChange={(e) => updateField('lotNumber', e.target.value)}
-            placeholder="AZ-2614B"
-            aria-invalid={Boolean(errors.lotNumber)}
-            aria-describedby={errors.lotNumber ? 'med-lot-error' : undefined}
-            className={`${INPUT_CLASS} font-mono`}
-          />
-        </FormField>
+        <TextInputField
+          id="med-lot"
+          label="Lot / Batch Number"
+          value={draft.lotNumber}
+          onChange={(v) => updateField('lotNumber', v)}
+          placeholder="AZ-2614B"
+          error={errors.lotNumber}
+          monospace
+        />
 
-        <FormField id="med-expiry" label="Expiry Date" error={errors.expiryDate}>
-          <input
-            id="med-expiry"
-            type="date"
-            required
-            value={draft.expiryDate}
-            onChange={(e) => updateField('expiryDate', e.target.value)}
-            aria-invalid={Boolean(errors.expiryDate)}
-            aria-describedby={errors.expiryDate ? 'med-expiry-error' : undefined}
-            className={`${INPUT_CLASS} font-mono`}
-          />
-        </FormField>
+        <TextInputField
+          id="med-expiry"
+          label="Expiry Date"
+          type="date"
+          value={draft.expiryDate}
+          onChange={(v) => updateField('expiryDate', v)}
+          error={errors.expiryDate}
+          monospace
+        />
 
         <div className="flex flex-col justify-center pt-4">
           <label className="inline-flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
@@ -246,17 +219,10 @@ export function AddMedicineForm({ clinics, onSubmit, onCancel }: AddMedicineForm
       </div>
 
       <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200">
-        <button
-          type="button"
-          onClick={onCancel}
-          className="min-h-10 px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-md cursor-pointer"
-        >
+        <button type="button" onClick={onCancel} className={UI_BUTTON_SECONDARY}>
           Cancel
         </button>
-        <button
-          type="submit"
-          className="min-h-10 px-4 py-2 text-sm font-medium text-white bg-teal-700 hover:bg-teal-800 rounded-md cursor-pointer"
-        >
+        <button type="submit" className={UI_BUTTON_PRIMARY}>
           Save Medicine SKU
         </button>
       </div>

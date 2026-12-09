@@ -1,13 +1,15 @@
 import { useCallback, useMemo, useState } from 'react';
-import { Clinic, InventoryForecast, RiskLevel } from '../types/inventory.ts';
-import { RISK_PRIORITY } from '../domain/forecasting.ts';
-import { downloadInventoryCsv } from '../utils/csvExport.ts';
+import { type Clinic, type InventoryForecast } from '../types/inventory.ts';
 import {
-  InventoryRiskFilter,
-  InventoryToolbar,
-} from './inventory/InventoryToolbar.tsx';
+  filterAndSortForecasts,
+  type InventoryRiskFilter,
+  type InventorySortKey,
+} from '../domain/inventoryQuery.ts';
+import { downloadInventoryCsv } from '../utils/csvExport.ts';
+import { InventoryToolbar } from './inventory/InventoryToolbar.tsx';
 import { SortableColumnHeader } from './inventory/SortableColumnHeader.tsx';
 import { InventoryTableRow } from './inventory/InventoryTableRow.tsx';
+import { InventoryEmptyState } from './inventory/InventoryEmptyState.tsx';
 
 interface InventoryViewProps {
   readonly forecasts: readonly InventoryForecast[];
@@ -16,38 +18,6 @@ interface InventoryViewProps {
   readonly onRestock: (forecast: InventoryForecast) => void;
   readonly onDispatch: (forecast: InventoryForecast) => void;
   readonly onAddMedicine: () => void;
-}
-
-type SortKey = 'risk' | 'name' | 'stock' | 'days' | 'expiry';
-
-function compareForecasts(
-  a: InventoryForecast,
-  b: InventoryForecast,
-  sortKey: SortKey
-): number {
-  switch (sortKey) {
-    case 'risk': {
-      const diff = RISK_PRIORITY[a.riskLevel] - RISK_PRIORITY[b.riskLevel];
-      if (diff !== 0) {
-        return diff;
-      }
-      return (
-        (a.daysOfStockRemaining ?? Number.POSITIVE_INFINITY) -
-        (b.daysOfStockRemaining ?? Number.POSITIVE_INFINITY)
-      );
-    }
-    case 'name':
-      return a.item.name.localeCompare(b.item.name);
-    case 'stock':
-      return a.item.currentStock - b.item.currentStock;
-    case 'days':
-      return (
-        (a.daysOfStockRemaining ?? Number.POSITIVE_INFINITY) -
-        (b.daysOfStockRemaining ?? Number.POSITIVE_INFINITY)
-      );
-    case 'expiry':
-      return a.daysUntilExpiry - b.daysUntilExpiry;
-  }
 }
 
 /** Searchable, filterable, sortable clinic inventory ledger with safe CSV export. */
@@ -62,38 +32,23 @@ export function InventoryView({
   const [searchQuery, setSearchQuery] = useState('');
   const [clinicFilter, setClinicFilter] = useState<string>('ALL');
   const [riskFilter, setRiskFilter] = useState<InventoryRiskFilter>('ALL');
-  const [sortKey, setSortKey] = useState<SortKey>('risk');
+  const [sortKey, setSortKey] = useState<InventorySortKey>('risk');
   const [sortAsc, setSortAsc] = useState<boolean>(true);
 
-  const filteredForecasts = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
-
-    const matched = forecasts.filter((f) => {
-      if (clinicFilter !== 'ALL' && f.clinic.id !== clinicFilter) {
-        return false;
-      }
-      if (riskFilter === 'URGENT' && f.riskLevel === RiskLevel.HEALTHY) {
-        return false;
-      }
-      if (riskFilter === RiskLevel.HEALTHY && f.riskLevel !== RiskLevel.HEALTHY) {
-        return false;
-      }
-      if (query.length > 0) {
-        const haystack =
-          `${f.item.name} ${f.item.genericCode} ${f.item.category} ${f.item.lotNumber} ${f.clinic.name} ${f.clinic.region}`.toLowerCase();
-        return haystack.includes(query);
-      }
-      return true;
-    });
-
-    return [...matched].sort((a, b) => {
-      const diff = compareForecasts(a, b, sortKey);
-      return sortAsc ? diff : -diff;
-    });
-  }, [forecasts, searchQuery, clinicFilter, riskFilter, sortKey, sortAsc]);
+  const filteredForecasts = useMemo(
+    () =>
+      filterAndSortForecasts(forecasts, {
+        searchQuery,
+        clinicId: clinicFilter,
+        riskFilter,
+        sortKey,
+        ascending: sortAsc,
+      }),
+    [forecasts, searchQuery, clinicFilter, riskFilter, sortKey, sortAsc]
+  );
 
   const handleToggleSort = useCallback(
-    (nextKey: SortKey) => {
+    (nextKey: InventorySortKey) => {
       if (sortKey === nextKey) {
         setSortAsc((prev) => !prev);
       } else {
@@ -103,6 +58,12 @@ export function InventoryView({
     },
     [sortKey]
   );
+
+  const handleClearFilters = useCallback(() => {
+    setSearchQuery('');
+    setClinicFilter('ALL');
+    setRiskFilter('ALL');
+  }, []);
 
   const handleExportCsv = useCallback(() => {
     downloadInventoryCsv(filteredForecasts);
@@ -131,35 +92,11 @@ export function InventoryView({
       />
 
       {filteredForecasts.length === 0 ? (
-        <div className="p-12 text-center space-y-3">
-          <p className="text-sm font-semibold text-slate-900">No matching inventory records</p>
-          <p className="text-xs text-slate-500 max-w-sm mx-auto">
-            {hasActiveFilters
-              ? 'No medicine records matched your active search or clinic filter criteria.'
-              : 'Add your first essential medicine record to begin predictive stockout monitoring.'}
-          </p>
-          {hasActiveFilters ? (
-            <button
-              type="button"
-              onClick={() => {
-                setSearchQuery('');
-                setClinicFilter('ALL');
-                setRiskFilter('ALL');
-              }}
-              className="min-h-10 px-4 py-2 text-xs font-medium text-teal-800 bg-teal-50 hover:bg-teal-100 rounded-md cursor-pointer"
-            >
-              Clear Filters
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={onAddMedicine}
-              className="min-h-10 px-4 py-2 text-xs font-medium text-white bg-teal-700 hover:bg-teal-800 rounded-md cursor-pointer"
-            >
-              Add First Medicine
-            </button>
-          )}
-        </div>
+        <InventoryEmptyState
+          hasActiveFilters={hasActiveFilters}
+          onClearFilters={handleClearFilters}
+          onAddMedicine={onAddMedicine}
+        />
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">

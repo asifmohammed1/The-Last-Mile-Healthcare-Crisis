@@ -1,4 +1,4 @@
-import { InventoryForecast } from '../types/inventory.ts';
+import { type InventoryForecast } from '../types/inventory.ts';
 import { buildSafeCsv } from './validation.ts';
 import { getRiskLabel } from './format.ts';
 

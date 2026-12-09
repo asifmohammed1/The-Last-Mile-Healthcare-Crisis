@@ -10,6 +10,16 @@ interface SortableColumnHeaderProps<TKey extends string> {
   readonly onSort: (key: TKey) => void;
 }
 
+function resolveAriaSort(
+  isActive: boolean,
+  ascending: boolean
+): 'ascending' | 'descending' | 'none' {
+  if (!isActive) {
+    return 'none';
+  }
+  return ascending ? 'ascending' : 'descending';
+}
+
 /** Reusable accessible table column header with aria-sort state. */
 export function SortableColumnHeader<TKey extends string>({
   columnKey,
@@ -20,8 +30,7 @@ export function SortableColumnHeader<TKey extends string>({
   className = 'py-3 px-3',
   onSort,
 }: SortableColumnHeaderProps<TKey>) {
-  const ariaSort: 'ascending' | 'descending' | 'none' =
-    activeKey !== columnKey ? 'none' : ascending ? 'ascending' : 'descending';
+  const ariaSort = resolveAriaSort(activeKey === columnKey, ascending);
 
   return (
     <th

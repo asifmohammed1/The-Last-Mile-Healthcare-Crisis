@@ -1,9 +1,13 @@
 import { memo } from 'react';
 import { Snowflake } from 'lucide-react';
-import { InventoryForecast } from '../../types/inventory.ts';
+import { type InventoryForecast } from '../../types/inventory.ts';
 import { FORECAST_CONFIG } from '../../config/constants.ts';
 import { formatNumber, formatShortDate } from '../../utils/format.ts';
 import { RiskIndicator } from '../RiskIndicator.tsx';
+import {
+  UI_BUTTON_COMPACT_SECONDARY,
+  UI_BUTTON_COMPACT_SUBTLE,
+} from '../ui/styles.ts';
 
 interface InventoryTableRowProps {
   readonly forecast: InventoryForecast;
@@ -90,21 +94,21 @@ export const InventoryTableRow = memo(function InventoryTableRow({
             type="button"
             onClick={() => onDispense(forecast)}
             disabled={forecast.item.currentStock <= 0}
-            className="min-h-8 px-2.5 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed rounded transition-colors cursor-pointer"
+            className={UI_BUTTON_COMPACT_SECONDARY}
           >
             Dispense
           </button>
           <button
             type="button"
             onClick={() => onRestock(forecast)}
-            className="min-h-8 px-2.5 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded transition-colors cursor-pointer"
+            className={UI_BUTTON_COMPACT_SECONDARY}
           >
             Restock
           </button>
           <button
             type="button"
             onClick={() => onDispatch(forecast)}
-            className="min-h-8 px-2.5 py-1 text-xs font-medium text-teal-800 bg-teal-50 hover:bg-teal-100 rounded transition-colors cursor-pointer"
+            className={UI_BUTTON_COMPACT_SUBTLE}
           >
             Order
           </button>

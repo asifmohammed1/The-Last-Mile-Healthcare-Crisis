@@ -140,3 +140,16 @@ export interface PersistedInventoryState {
   readonly orders: readonly ResupplyOrder[];
   readonly auditLog: readonly AuditEntry[];
 }
+
+export interface AddMedicinePayload {
+  readonly clinicId: string;
+  readonly name: string;
+  readonly genericCode: string;
+  readonly category: MedicineCategory;
+  readonly unit: string;
+  readonly currentStock: number;
+  readonly avgDailyUsage: number;
+  readonly lotNumber: string;
+  readonly expiryDate: string;
+  readonly coldChainRequired: boolean;
+}

@@ -1,5 +1,5 @@
 import { MapPin, Snowflake } from 'lucide-react';
-import { Clinic } from '../../types/inventory.ts';
+import { type Clinic } from '../../types/inventory.ts';
 import { formatNumber, getAccessConditionLabel } from '../../utils/format.ts';
 
 interface ClinicNetworkGridProps {

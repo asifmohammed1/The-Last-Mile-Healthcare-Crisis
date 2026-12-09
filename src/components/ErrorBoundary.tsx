@@ -1,7 +1,9 @@
-import { Component, ErrorInfo, ReactNode } from 'react';
+import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { UI_BUTTON_PRIMARY } from './ui/styles.ts';
 
 interface ErrorBoundaryProps {
   readonly children: ReactNode;
+  readonly onError?: (error: Error, info: ErrorInfo) => void;
 }
 
 interface ErrorBoundaryState {
@@ -22,8 +24,8 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     return { hasError: true };
   }
 
-  public componentDidCatch(_error: Error, _info: ErrorInfo): void {
-    // Error state is surfaced via accessible fallback UI without exposing internals.
+  public componentDidCatch(error: Error, info: ErrorInfo): void {
+    this.props.onError?.(error, info);
   }
 
   private handleReload = (): void => {
@@ -49,7 +51,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             <button
               type="button"
               onClick={this.handleReload}
-              className="min-h-10 px-4 py-2 text-sm font-medium text-white bg-teal-700 hover:bg-teal-800 rounded-md transition-colors cursor-pointer"
+              className={UI_BUTTON_PRIMARY}
             >
               Reload Application
             </button>

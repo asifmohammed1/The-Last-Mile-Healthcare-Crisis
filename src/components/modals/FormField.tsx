@@ -1,4 +1,4 @@
-import { ReactNode } from 'react';
+import { type ReactNode } from 'react';
 
 interface FormFieldProps {
   readonly id: string;
@@ -36,5 +36,57 @@ export function FormField({
         </p>
       )}
     </div>
+  );
+}
+
+interface TextInputFieldProps {
+  readonly id: string;
+  readonly label: string;
+  readonly value: string;
+  readonly onChange: (value: string) => void;
+  readonly type?: 'text' | 'number' | 'date';
+  readonly placeholder?: string;
+  readonly error?: string;
+  readonly className?: string;
+  readonly monospace?: boolean;
+  readonly required?: boolean;
+  readonly min?: number;
+  readonly max?: number;
+}
+
+const BASE_INPUT_CLASS =
+  'w-full min-h-10 px-3 py-2 text-sm bg-white border border-slate-300 rounded-md';
+
+/** Reusable validated input field with automatic aria-invalid and aria-describedby wiring. */
+export function TextInputField({
+  id,
+  label,
+  value,
+  onChange,
+  type = 'text',
+  placeholder,
+  error,
+  className,
+  monospace = false,
+  required = true,
+  min,
+  max,
+}: TextInputFieldProps) {
+  return (
+    <FormField id={id} label={label} error={error} className={className}>
+      <input
+        id={id}
+        type={type}
+        required={required}
+        min={min}
+        max={max}
+        value={value}
+        placeholder={placeholder}
+        onChange={(e) => onChange(e.target.value)}
+        aria-invalid={Boolean(error)}
+        aria-describedby={error ? `${id}-error` : undefined}
+        className={monospace ? `${BASE_INPUT_CLASS} font-mono` : BASE_INPUT_CLASS}
+      />
+    </FormField>
   );
 }

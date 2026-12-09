@@ -1,5 +1,5 @@
 import { ArrowRight } from 'lucide-react';
-import { InventoryForecast } from '../../types/inventory.ts';
+import { type InventoryForecast } from '../../types/inventory.ts';
 import { formatNumber } from '../../utils/format.ts';
 import { RiskIndicator } from '../RiskIndicator.tsx';
 

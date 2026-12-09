@@ -1,18 +1,28 @@
 import {
   AccessCondition,
-  Clinic,
-  DailyProjectionPoint,
+  type Clinic,
+  type DailyProjectionPoint,
   DispatchStatus,
-  InventoryForecast,
-  MedicineInventoryItem,
-  ResupplyOrder,
+  type InventoryForecast,
+  type MedicineInventoryItem,
+  type ResupplyOrder,
   RiskLevel,
-  ScenarioParameters,
+  type ScenarioParameters,
 } from '../types/inventory.ts';
 import { FORECAST_CONFIG } from '../config/constants.ts';
+import { addDaysIso, daysBetweenIso } from '../utils/date.ts';
+import {
+  calculateDemandStdDev,
+  calculateEwmaBurnRate,
+  calculateMedian,
+} from './statistics.ts';
 
-export const CLINICAL_SERVICE_LEVEL_Z = FORECAST_CONFIG.CLINICAL_SERVICE_LEVEL_Z;
-export const TARGET_COVERAGE_DAYS = FORECAST_CONFIG.TARGET_COVERAGE_DAYS;
+export { addDaysIso, daysBetweenIso } from '../utils/date.ts';
+export {
+  calculateDemandStdDev,
+  calculateEwmaBurnRate,
+  calculateMedian,
+} from './statistics.ts';
 
 /** Extra lead-time penalty (days) based on physical clinic transport access. */
 export const ACCESS_DELAY_PENALTY_DAYS: Readonly<Record<AccessCondition, number>> = {
@@ -40,71 +50,16 @@ export interface NetworkSummaryMetrics {
   readonly medianDaysOfStock: number;
 }
 
-const MS_PER_DAY = 1000 * 60 * 60 * 24;
-
-/** Adds a whole number of calendar days to a UTC reference date and returns ISO YYYY-MM-DD. */
-export function addDaysIso(referenceDate: Date, days: number): string {
-  const safeDays = Number.isFinite(days) ? Math.max(0, Math.round(days)) : 0;
-  const target = new Date(
-    Date.UTC(
-      referenceDate.getUTCFullYear(),
-      referenceDate.getUTCMonth(),
-      referenceDate.getUTCDate() + safeDays
-    )
-  );
-  return target.toISOString().slice(0, 10);
-}
-
-/** Calculates whole days between referenceDate and an ISO YYYY-MM-DD date string. */
-export function daysBetweenIso(referenceDate: Date, targetIsoDate: string): number {
-  const parsed = Date.parse(`${targetIsoDate}T00:00:00Z`);
-  if (Number.isNaN(parsed)) {
-    return 0;
-  }
-  const startUtc = Date.UTC(
-    referenceDate.getUTCFullYear(),
-    referenceDate.getUTCMonth(),
-    referenceDate.getUTCDate()
-  );
-  return Math.floor((parsed - startUtc) / MS_PER_DAY);
-}
-
-/** Computes Exponentially Weighted Moving Average (EWMA) daily burn rate. */
-export function calculateEwmaBurnRate(history: readonly number[]): number {
-  if (history.length === 0) {
-    return 0;
-  }
-
-  let ewma = Math.max(0, history[0]);
-  for (let i = 1; i < history.length; i += 1) {
-    const sample = Math.max(0, history[i]);
-    ewma = FORECAST_CONFIG.EWMA_ALPHA * sample + (1 - FORECAST_CONFIG.EWMA_ALPHA) * ewma;
-  }
-
-  return Math.round(ewma * 100) / 100;
-}
-
-/** Computes sample standard deviation of daily consumption to size safety stock. */
-export function calculateDemandStdDev(history: readonly number[]): number {
-  if (history.length < 2) {
-    return 0;
-  }
-
-  const sanitized = history.map((v) => Math.max(0, v));
-  const mean = sanitized.reduce((sum, val) => sum + val, 0) / sanitized.length;
-  const variance =
-    sanitized.reduce((sum, val) => sum + (val - mean) ** 2, 0) / (sanitized.length - 1);
-
-  return Math.round(Math.sqrt(variance) * 100) / 100;
-}
-
 /** Computes effective delivery lead time incorporating clinic terrain and stress-test delays. */
 export function calculateEffectiveLeadTime(
   clinic: Clinic,
   scenario: ScenarioParameters
 ): number {
   const accessPenalty = ACCESS_DELAY_PENALTY_DAYS[clinic.accessCondition];
-  const extraDelay = Math.max(0, Math.min(30, Math.round(scenario.extraDelayDays)));
+  const extraDelay = Math.max(
+    0,
+    Math.min(FORECAST_CONFIG.MAX_CLAMPED_EXTRA_DELAY_DAYS, Math.round(scenario.extraDelayDays))
+  );
   return Math.max(1, clinic.baseLeadTimeDays + accessPenalty + extraDelay);
 }
 
@@ -225,6 +180,48 @@ function classifyRisk(
   };
 }
 
+interface DemandThresholdMetrics {
+  readonly baseDailyBurnRate: number;
+  readonly adjustedDailyBurnRate: number;
+  readonly demandStdDev: number;
+  readonly effectiveLeadTimeDays: number;
+  readonly safetyStock: number;
+  readonly reorderPoint: number;
+}
+
+function computeDemandThresholds(
+  item: MedicineInventoryItem,
+  clinic: Clinic,
+  scenario: ScenarioParameters
+): DemandThresholdMetrics {
+  const baseDailyBurnRate = calculateEwmaBurnRate(item.dailyDispenseHistory);
+  const clampedSurge = Math.max(
+    FORECAST_CONFIG.MIN_CLAMPED_SURGE_PERCENT,
+    Math.min(FORECAST_CONFIG.MAX_CLAMPED_SURGE_PERCENT, scenario.demandSurgePercent)
+  );
+  const surgeFactor = 1 + clampedSurge / 100;
+  const adjustedDailyBurnRate = Math.round(baseDailyBurnRate * surgeFactor * 100) / 100;
+  const demandStdDev = calculateDemandStdDev(item.dailyDispenseHistory);
+  const effectiveLeadTimeDays = calculateEffectiveLeadTime(clinic, scenario);
+
+  const safetyStock = Math.ceil(
+    FORECAST_CONFIG.CLINICAL_SERVICE_LEVEL_Z *
+      demandStdDev *
+      surgeFactor *
+      Math.sqrt(effectiveLeadTimeDays)
+  );
+  const reorderPoint = Math.ceil(adjustedDailyBurnRate * effectiveLeadTimeDays + safetyStock);
+
+  return {
+    baseDailyBurnRate,
+    adjustedDailyBurnRate,
+    demandStdDev,
+    effectiveLeadTimeDays,
+    safetyStock,
+    reorderPoint,
+  };
+}
+
 /** Evaluates a single medicine inventory item against clinic constraints and scenario stress tests. */
 export function forecastInventoryItem(
   item: MedicineInventoryItem,
@@ -237,20 +234,8 @@ export function forecastInventoryItem(
     (order) => order.itemId === item.id && order.status !== DispatchStatus.DELIVERED
   );
   const inTransitQuantity = itemPendingOrders.reduce((sum, order) => sum + order.quantity, 0);
-
-  const baseDailyBurnRate = calculateEwmaBurnRate(item.dailyDispenseHistory);
-  const surgeFactor = 1 + Math.max(-50, Math.min(200, scenario.demandSurgePercent)) / 100;
-  const adjustedDailyBurnRate = Math.round(baseDailyBurnRate * surgeFactor * 100) / 100;
-  const demandStdDev = calculateDemandStdDev(item.dailyDispenseHistory);
-  const effectiveLeadTimeDays = calculateEffectiveLeadTime(clinic, scenario);
-
-  const safetyStock = Math.ceil(
-    FORECAST_CONFIG.CLINICAL_SERVICE_LEVEL_Z *
-      demandStdDev *
-      surgeFactor *
-      Math.sqrt(effectiveLeadTimeDays)
-  );
-  const reorderPoint = Math.ceil(adjustedDailyBurnRate * effectiveLeadTimeDays + safetyStock);
+  const thresholds = computeDemandThresholds(item, clinic, scenario);
+  const { adjustedDailyBurnRate, effectiveLeadTimeDays, safetyStock, reorderPoint } = thresholds;
 
   const daysOfStockRemaining =
     adjustedDailyBurnRate > 0
@@ -296,12 +281,7 @@ export function forecastInventoryItem(
   return {
     item,
     clinic,
-    baseDailyBurnRate,
-    adjustedDailyBurnRate,
-    demandStdDev,
-    effectiveLeadTimeDays,
-    safetyStock,
-    reorderPoint,
+    ...thresholds,
     daysOfStockRemaining,
     projectedStockoutDate,
     inTransitQuantity,
@@ -312,17 +292,6 @@ export function forecastInventoryItem(
     riskReason,
     projectionCurve,
   };
-}
-
-function calculateMedian(sortedNumbers: readonly number[]): number {
-  if (sortedNumbers.length === 0) {
-    return 0;
-  }
-  const mid = Math.floor(sortedNumbers.length / 2);
-  if (sortedNumbers.length % 2 === 1) {
-    return sortedNumbers[mid];
-  }
-  return Math.round(((sortedNumbers[mid - 1] + sortedNumbers[mid]) / 2) * 10) / 10;
 }
 
 /** Computes aggregate supply-chain health metrics across all forecasted SKUs in a single pass. */

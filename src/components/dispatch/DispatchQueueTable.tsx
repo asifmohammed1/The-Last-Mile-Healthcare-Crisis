@@ -1,5 +1,5 @@
 import { CheckCircle2, Truck } from 'lucide-react';
-import { DispatchStatus, ResupplyOrder } from '../../types/inventory.ts';
+import { DispatchStatus, type ResupplyOrder } from '../../types/inventory.ts';
 import {
   formatNumber,
   formatShortDate,

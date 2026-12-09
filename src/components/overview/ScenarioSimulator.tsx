@@ -1,5 +1,5 @@
 import { RotateCcw } from 'lucide-react';
-import { ScenarioParameters } from '../../types/inventory.ts';
+import { type ScenarioParameters } from '../../types/inventory.ts';
 import { FORECAST_CONFIG } from '../../config/constants.ts';
 
 interface ScenarioSimulatorProps {

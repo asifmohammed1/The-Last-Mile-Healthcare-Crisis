@@ -1,15 +1,38 @@
-import { useCallback, useState } from 'react';
-import { CheckCircle2, X } from 'lucide-react';
-import { ActiveView, InventoryForecast } from './types/inventory.ts';
+import { lazy, Suspense, useCallback, useState } from 'react';
+import { ActiveView, type InventoryForecast } from './types/inventory.ts';
 import { useInventoryStore } from './hooks/useInventoryStore.ts';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { Sidebar } from './components/Sidebar.tsx';
 import { TopBar } from './components/TopBar.tsx';
 import { OverviewView } from './components/OverviewView.tsx';
-import { InventoryView } from './components/InventoryView.tsx';
-import { DispatchView } from './components/DispatchView.tsx';
-import { AuditLogView } from './components/AuditLogView.tsx';
-import { ModalRequest, StockActionModal } from './components/StockActionModal.tsx';
+import { ToastBanner } from './components/ToastBanner.tsx';
+import type { ModalRequest } from './components/StockActionModal.tsx';
+
+const InventoryView = lazy(() =>
+  import('./components/InventoryView.tsx').then((m) => ({ default: m.InventoryView }))
+);
+const DispatchView = lazy(() =>
+  import('./components/DispatchView.tsx').then((m) => ({ default: m.DispatchView }))
+);
+const AuditLogView = lazy(() =>
+  import('./components/AuditLogView.tsx').then((m) => ({ default: m.AuditLogView }))
+);
+const StockActionModal = lazy(() =>
+  import('./components/StockActionModal.tsx').then((m) => ({ default: m.StockActionModal }))
+);
+
+function ViewLoadingFallback() {
+  return (
+    <div
+      role="status"
+      aria-label="Loading view"
+      className="bg-white border border-slate-200 rounded-lg p-8 space-y-4"
+    >
+      <div className="h-5 w-48 bg-slate-200 rounded animate-pulse" />
+      <div className="h-36 w-full bg-slate-100 rounded animate-pulse" />
+    </div>
+  );
+}
 
 function MedReachWorkspace() {
   const {
@@ -90,72 +113,54 @@ function MedReachWorkspace() {
             />
           )}
 
-          {activeView === ActiveView.INVENTORY && (
-            <InventoryView
-              forecasts={forecasts}
-              clinics={state.clinics}
-              onDispense={handleOpenDispense}
-              onRestock={handleOpenRestock}
-              onDispatch={handleOpenDispatch}
-              onAddMedicine={() => setModalRequest({ kind: 'add-medicine' })}
-            />
-          )}
+          <Suspense fallback={<ViewLoadingFallback />}>
+            {activeView === ActiveView.INVENTORY && (
+              <InventoryView
+                forecasts={forecasts}
+                clinics={state.clinics}
+                onDispense={handleOpenDispense}
+                onRestock={handleOpenRestock}
+                onDispatch={handleOpenDispatch}
+                onAddMedicine={() => setModalRequest({ kind: 'add-medicine' })}
+              />
+            )}
 
-          {activeView === ActiveView.DISPATCH && (
-            <DispatchView
-              clinics={state.clinics}
-              forecasts={forecasts}
-              orders={state.orders}
-              onAdvanceStatus={advanceDispatchStatus}
-            />
-          )}
+            {activeView === ActiveView.DISPATCH && (
+              <DispatchView
+                clinics={state.clinics}
+                forecasts={forecasts}
+                orders={state.orders}
+                onAdvanceStatus={advanceDispatchStatus}
+              />
+            )}
 
-          {activeView === ActiveView.AUDIT && (
-            <AuditLogView
-              entries={state.auditLog}
-              onRequestReset={() => setModalRequest({ kind: 'confirm-reset' })}
-            />
-          )}
+            {activeView === ActiveView.AUDIT && (
+              <AuditLogView
+                entries={state.auditLog}
+                onRequestReset={() => setModalRequest({ kind: 'confirm-reset' })}
+              />
+            )}
+          </Suspense>
         </main>
       </div>
 
       {modalRequest && (
-        <StockActionModal
-          request={modalRequest}
-          clinics={state.clinics}
-          forecasts={forecasts}
-          onClose={() => setModalRequest(null)}
-          onDispense={dispenseStock}
-          onRestock={restockStock}
-          onCreateDispatch={createDispatch}
-          onAddMedicine={addMedicineItem}
-          onConfirmReset={resetDemoData}
-        />
+        <Suspense fallback={null}>
+          <StockActionModal
+            request={modalRequest}
+            clinics={state.clinics}
+            forecasts={forecasts}
+            onClose={() => setModalRequest(null)}
+            onDispense={dispenseStock}
+            onRestock={restockStock}
+            onCreateDispatch={createDispatch}
+            onAddMedicine={addMedicineItem}
+            onConfirmReset={resetDemoData}
+          />
+        </Suspense>
       )}
 
-      {/* Accessible polite live-region notification toast */}
-      <div
-        aria-live="polite"
-        aria-atomic="true"
-        className="fixed bottom-4 right-4 z-50 max-w-sm w-full pointer-events-none"
-      >
-        {toastMessage && (
-          <div className="pointer-events-auto flex items-center justify-between gap-3 bg-slate-900 text-white px-4 py-3 rounded-lg shadow-md text-sm">
-            <span className="inline-flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
-              <span>{toastMessage}</span>
-            </span>
-            <button
-              type="button"
-              onClick={dismissToast}
-              aria-label="Dismiss notification"
-              className="p-1 text-slate-400 hover:text-white rounded cursor-pointer shrink-0"
-            >
-              <X className="w-4 h-4" aria-hidden="true" />
-            </button>
-          </div>
-        )}
-      </div>
+      <ToastBanner message={toastMessage} onDismiss={dismissToast} />
     </div>
   );
 }

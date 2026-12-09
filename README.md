@@ -37,29 +37,44 @@ Remote last-mile healthcare clinics face recurring stockouts of WHO Essential Me
 ```text
 src/
 ├── config/constants.ts          # Centralized clinical & validation constants
-├── types/inventory.ts           # Strict domain interfaces and standard enums
-├── domain/forecasting.ts        # Pure EWMA forecasting, safety stock & FEFO engine
+├── types/
+│   ├── inventory.ts             # Strict domain interfaces and standard enums
+│   └── actions.ts               # Discriminated union of inventory reducer actions
+├── domain/
+│   ├── statistics.ts            # Pure EWMA, sample standard deviation & median math
+│   ├── forecasting.ts           # Predictive stockout, safety stock & FEFO engine
+│   └── inventoryQuery.ts        # Pure clinic ledger filtering & multi-column sorting
 ├── utils/
-│   ├── validation.ts            # Input sanitization, schema guards & CSV injection protection
+│   ├── date.ts                  # Deterministic UTC calendar arithmetic
+│   ├── stateSchema.ts           # Runtime persistence schema guards & safe JSON parsing
+│   ├── validation.ts            # Input sanitization, draft validation & CSV injection guard
+│   ├── storage.ts               # Decoupled, injectable persistence adapter with corruption recovery
+│   ├── chartGeometry.ts         # Pure SVG coordinate scaling engine
 │   ├── csvExport.ts             # RFC-4180 formula-safe CSV serialization & Blob download
 │   └── format.ts                # Locale date, timestamp, numeric & domain label helpers
-├── data/seedData.ts             # Dynamically anchored clinical baseline dataset
+├── data/
+│   ├── clinicsSeed.ts           # Remote last-mile clinic baseline profiles
+│   ├── inventorySeed.ts         # Declarative WHO Essential Medicine seed templates
+│   └── seedData.ts              # Dynamically anchored clinical baseline state builder
 ├── hooks/
-│   ├── inventoryReducer.ts      # Pure deterministic state transitions & audit trail
-│   └── useInventoryStore.ts     # Memoized forecasts + validated localStorage persistence
+│   ├── inventoryReducer.ts      # Pure deterministic state transitions & UUID audit trail
+│   ├── useInventoryStore.ts     # Memoized forecasts + decoupled storage persistence
+│   ├── useFocusTrap.ts          # Reusable WCAG dialog focus trap & scroll-lock hook
+│   └── useToast.ts              # Timed accessible notification lifecycle hook
 └── components/
-    ├── overview/                # NetworkKpiStrip, ScenarioSimulator, PriorityActionQueue
-    ├── inventory/               # InventoryToolbar, SortableColumnHeader, InventoryTableRow
+    ├── ui/styles.ts             # Centralized button & form control Tailwind style tokens
+    ├── overview/                # NetworkKpiStrip, ForecastLegend, ForecastSummaryPanel, ScenarioSimulator, PriorityActionQueue
+    ├── inventory/               # InventoryToolbar, SortableColumnHeader, InventoryTableRow, InventoryEmptyState
     ├── dispatch/                # ClinicNetworkGrid, DispatchQueueTable
-    └── modals/                  # Focus-trapped ModalShell, FormField, AddMedicineForm, StockTransactionForm
+    └── modals/                  # Focus-trapped ModalShell, FormField/TextInputField, AddMedicineForm, StockTransactionForm
 ```
 
 ### Engineering Highlights
-- **Code Quality:** Strict TypeScript (`strict`, `noImplicitReturns`, `noUnusedLocals`, `noUnusedParameters`, `noFallthroughCasesInSwitch`), zero `any`, zero unsafe casts, React `StrictMode`, and cohesive single-responsibility modules.
+- **Code Quality:** Strict TypeScript (`strict`, `noImplicitReturns`, `noUnusedLocals`, `noUnusedParameters`, `noFallthroughCasesInSwitch`), zero-warning ESLint + SonarQube/SonarJS flat config (`eslint.config.js` + `sonar-project.properties` enforcing `sonarjs.configs.recommended`, `sonarjs/cognitive-complexity <= 10`, `sonarjs/no-duplicate-string`, `sonarjs/prefer-read-only-props`, `complexity <= 10`, `max-depth <= 3`, `consistent-type-imports`, `no-nested-ternary`, `no-else-return`, `no-duplicate-imports`, `prefer-template`, `eqeqeq`, `no-console`, `no-explicit-any`, `no-non-null-assertion`), `.prettierrc`, `.editorconfig`, zero unused dependencies, unidirectional architecture layering, and route-level code splitting with zero build warnings.
 - **Security:** Strict text/integer sanitization, OWASP CSV formula-injection neutralization (`=`, `+`, `-`, `@`), prototype-pollution key stripping, `localStorage` payload size bounds (`512 KB`), runtime state schema validation, and clinical cold-chain compatibility checks.
-- **Efficiency:** Zero heavy charting libraries (custom memoized SVG trajectory chart), single-pass $O(N)$ network aggregations, and memoized table rows.
+- **Efficiency:** Zero heavy charting libraries (custom memoized SVG trajectory chart), lazy-loaded secondary views, single-pass $O(N)$ network aggregations, and memoized table rows.
 - **Accessibility (WCAG 2.1 AA):** Skip-to-content link, semantic landmarks, keyboard Tab focus-trapping with focus restoration in modals, arrow-key inspectable SVG chart with screen-reader summary, `aria-sort` table headers, `aria-valuetext` sliders, `aria-live="polite"` notifications, `prefers-reduced-motion`, and non-color-only risk indicators.
-- **Automated Testing:** 28 unit and React markup accessibility tests across 5 suites powered by Node's native test runner (`node:test`).
+- **Automated Testing:** 41 unit and React markup accessibility tests across 9 suites powered by Node's native test runner (`node:test`).
 
 ---
 
@@ -80,8 +95,8 @@ Open `http://localhost:3000` in your browser.
 
 ### Verification Commands
 ```bash
-npm run lint   # Strict TypeScript type-check (tsc --noEmit)
-npm test       # Run all 28 automated unit & UI accessibility tests
+npm run lint   # Strict TypeScript check + zero-warning ESLint audit
+npm test       # Run all 41 automated unit & UI accessibility tests
 npm run build  # Build production bundle into dist/
 ```
 

@@ -1,4 +1,4 @@
-import { NetworkSummaryMetrics } from '../../domain/forecasting.ts';
+import { type NetworkSummaryMetrics } from '../../domain/forecasting.ts';
 
 interface NetworkKpiStripProps {
   readonly summary: NetworkSummaryMetrics;

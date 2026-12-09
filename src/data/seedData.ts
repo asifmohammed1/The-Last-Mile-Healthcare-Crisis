@@ -1,243 +1,20 @@
 import {
-  AccessCondition,
-  Clinic,
+  type AuditEntry,
   DispatchStatus,
-  MedicineCategory,
-  PersistedInventoryState,
+  type PersistedInventoryState,
+  type ResupplyOrder,
   TransactionType,
 } from '../types/inventory.ts';
-import { addDaysIso } from '../domain/forecasting.ts';
+import { addDaysIso } from '../utils/date.ts';
+import { CLINIC_IDS, SEED_CLINICS } from './clinicsSeed.ts';
+import { createSeedInventoryItems } from './inventorySeed.ts';
 
-/**
- * Generates realistic, clinically grounded last-mile healthcare supply chain data
- * anchored dynamically to the reference date so expiry and stockout forecasts are always current.
- */
-export function createSeedState(referenceDate: Date = new Date()): PersistedInventoryState {
-  const isoNow = referenceDate.toISOString();
-
-  const clinics: readonly Clinic[] = [
-    {
-      id: 'clinic-highland',
-      name: 'Highland Valley Clinic',
-      region: 'Northern Ridge',
-      catchmentPopulation: 14200,
-      distanceKm: 118,
-      baseLeadTimeDays: 5,
-      accessCondition: AccessCondition.SEASONAL_DELAY,
-      coldChainCapable: true,
-      coordinatorName: 'Dr. Amara Osei',
-    },
-    {
-      id: 'clinic-riverbend',
-      name: 'Riverbend Health Outpost',
-      region: 'East Basin',
-      catchmentPopulation: 8600,
-      distanceKm: 164,
-      baseLeadTimeDays: 6,
-      accessCondition: AccessCondition.AIR_ONLY,
-      coldChainCapable: true,
-      coordinatorName: 'Nurse Mateo Cruz',
-    },
-    {
-      id: 'clinic-cedar',
-      name: 'Cedar Ridge Health Post',
-      region: 'West Plateau',
-      catchmentPopulation: 11400,
-      distanceKm: 76,
-      baseLeadTimeDays: 3,
-      accessCondition: AccessCondition.CLEAR,
-      coldChainCapable: true,
-      coordinatorName: 'CHW Priya Nair',
-    },
-    {
-      id: 'clinic-suncrest',
-      name: 'Suncrest Mobile Unit',
-      region: 'South Corridor',
-      catchmentPopulation: 6300,
-      distanceKm: 95,
-      baseLeadTimeDays: 4,
-      accessCondition: AccessCondition.SEASONAL_DELAY,
-      coldChainCapable: false,
-      coordinatorName: 'Kofi Mensah, PharmT',
-    },
-  ];
-
-  const items = [
-    {
-      id: 'inv-01',
-      clinicId: 'clinic-riverbend',
-      name: 'Artemether-Lumefantrine 20/120mg',
-      genericCode: 'WHO-P01BF01',
-      category: MedicineCategory.ANTIMALARIAL,
-      unit: 'courses',
-      currentStock: 82,
-      coldChainRequired: false,
-      lotNumber: 'AL-2604B',
-      expiryDate: addDaysIso(referenceDate, 195),
-      dailyDispenseHistory: [11, 12, 14, 13, 15, 14, 16, 17, 15, 18, 19, 17, 20, 21],
-      lastUpdatedAt: isoNow,
-    },
-    {
-      id: 'inv-02',
-      clinicId: 'clinic-highland',
-      name: 'Insulin Glargine 100 IU/mL',
-      genericCode: 'WHO-A10AE04',
-      category: MedicineCategory.CHRONIC_CARE,
-      unit: 'vials',
-      currentStock: 26,
-      coldChainRequired: true,
-      lotNumber: 'IG-2611C',
-      expiryDate: addDaysIso(referenceDate, 34),
-      dailyDispenseHistory: [4, 5, 4, 5, 6, 5, 4, 5, 6, 5, 6, 5, 6, 5],
-      lastUpdatedAt: isoNow,
-    },
-    {
-      id: 'inv-03',
-      clinicId: 'clinic-highland',
-      name: 'Oxytocin 10 IU/mL Injection',
-      genericCode: 'WHO-H01BB02',
-      category: MedicineCategory.MATERNAL_CHILD,
-      unit: 'ampoules',
-      currentStock: 18,
-      coldChainRequired: true,
-      lotNumber: 'OX-2608A',
-      expiryDate: addDaysIso(referenceDate, 142),
-      dailyDispenseHistory: [3, 4, 3, 5, 4, 4, 5, 4, 5, 6, 4, 5, 6, 5],
-      lastUpdatedAt: isoNow,
-    },
-    {
-      id: 'inv-04',
-      clinicId: 'clinic-suncrest',
-      name: 'Oral Rehydration Salts (Low Osm.)',
-      genericCode: 'WHO-A07CA01',
-      category: MedicineCategory.REHYDRATION,
-      unit: 'sachets',
-      currentStock: 190,
-      coldChainRequired: false,
-      lotNumber: 'ORS-2610K',
-      expiryDate: addDaysIso(referenceDate, 280),
-      dailyDispenseHistory: [24, 26, 25, 29, 31, 28, 30, 33, 35, 32, 36, 38, 35, 39],
-      lastUpdatedAt: isoNow,
-    },
-    {
-      id: 'inv-05',
-      clinicId: 'clinic-riverbend',
-      name: 'Amoxicillin 500mg Dispersible',
-      genericCode: 'WHO-J01CA04',
-      category: MedicineCategory.ANTIBIOTIC,
-      unit: 'packs',
-      currentStock: 0,
-      coldChainRequired: false,
-      lotNumber: 'AMX-2602F',
-      expiryDate: addDaysIso(referenceDate, 210),
-      dailyDispenseHistory: [14, 15, 13, 16, 15, 14, 17, 16, 15, 14, 16, 15, 14, 12],
-      lastUpdatedAt: isoNow,
-    },
-    {
-      id: 'inv-06',
-      clinicId: 'clinic-cedar',
-      name: 'Amoxicillin 500mg Dispersible',
-      genericCode: 'WHO-J01CA04',
-      category: MedicineCategory.ANTIBIOTIC,
-      unit: 'packs',
-      currentStock: 420,
-      coldChainRequired: false,
-      lotNumber: 'AMX-2619M',
-      expiryDate: addDaysIso(referenceDate, 310),
-      dailyDispenseHistory: [15, 16, 14, 15, 17, 16, 15, 14, 16, 15, 17, 16, 15, 16],
-      lastUpdatedAt: isoNow,
-    },
-    {
-      id: 'inv-07',
-      clinicId: 'clinic-cedar',
-      name: 'Metformin Hydrochloride 500mg',
-      genericCode: 'WHO-A10BA02',
-      category: MedicineCategory.CHRONIC_CARE,
-      unit: 'bottles',
-      currentStock: 112,
-      coldChainRequired: false,
-      lotNumber: 'MET-2605P',
-      expiryDate: addDaysIso(referenceDate, 240),
-      dailyDispenseHistory: [9, 10, 11, 10, 12, 11, 10, 11, 12, 11, 13, 12, 11, 12],
-      lastUpdatedAt: isoNow,
-    },
-    {
-      id: 'inv-08',
-      clinicId: 'clinic-suncrest',
-      name: 'Zinc Sulfate 20mg Pediatric',
-      genericCode: 'WHO-A12CB01',
-      category: MedicineCategory.MATERNAL_CHILD,
-      unit: 'blisters',
-      currentStock: 260,
-      coldChainRequired: false,
-      lotNumber: 'ZN-2607E',
-      expiryDate: addDaysIso(referenceDate, 28),
-      dailyDispenseHistory: [5, 6, 5, 4, 6, 5, 5, 6, 5, 4, 5, 6, 5, 5],
-      lastUpdatedAt: isoNow,
-    },
-    {
-      id: 'inv-09',
-      clinicId: 'clinic-highland',
-      name: 'Ceftriaxone 1g IV Powder',
-      genericCode: 'WHO-J01DD04',
-      category: MedicineCategory.ANTIBIOTIC,
-      unit: 'vials',
-      currentStock: 154,
-      coldChainRequired: false,
-      lotNumber: 'CEF-2612R',
-      expiryDate: addDaysIso(referenceDate, 265),
-      dailyDispenseHistory: [6, 7, 5, 6, 7, 6, 8, 7, 6, 7, 6, 7, 7, 6],
-      lastUpdatedAt: isoNow,
-    },
-    {
-      id: 'inv-10',
-      clinicId: 'clinic-riverbend',
-      name: 'Epinephrine 1mg/mL Emergency',
-      genericCode: 'WHO-C01CA24',
-      category: MedicineCategory.EMERGENCY,
-      unit: 'ampoules',
-      currentStock: 48,
-      coldChainRequired: false,
-      lotNumber: 'EPI-2609H',
-      expiryDate: addDaysIso(referenceDate, 175),
-      dailyDispenseHistory: [1, 2, 1, 1, 2, 1, 2, 1, 1, 2, 2, 1, 2, 1],
-      lastUpdatedAt: isoNow,
-    },
-    {
-      id: 'inv-11',
-      clinicId: 'clinic-cedar',
-      name: 'Artemether-Lumefantrine 20/120mg',
-      genericCode: 'WHO-P01BF01',
-      category: MedicineCategory.ANTIMALARIAL,
-      unit: 'courses',
-      currentStock: 340,
-      coldChainRequired: false,
-      lotNumber: 'AL-2615N',
-      expiryDate: addDaysIso(referenceDate, 290),
-      dailyDispenseHistory: [10, 11, 10, 12, 11, 10, 11, 12, 11, 10, 12, 11, 11, 12],
-      lastUpdatedAt: isoNow,
-    },
-    {
-      id: 'inv-12',
-      clinicId: 'clinic-suncrest',
-      name: 'Paracetamol 500mg Tablets',
-      genericCode: 'WHO-N02BE01',
-      category: MedicineCategory.EMERGENCY,
-      unit: 'packs',
-      currentStock: 510,
-      coldChainRequired: false,
-      lotNumber: 'PCM-2620T',
-      expiryDate: addDaysIso(referenceDate, 360),
-      dailyDispenseHistory: [18, 20, 19, 21, 19, 20, 22, 21, 20, 19, 21, 20, 22, 21],
-      lastUpdatedAt: isoNow,
-    },
-  ];
-
-  const orders = [
+function createSeedOrders(referenceDate: Date): readonly ResupplyOrder[] {
+  return [
     {
       id: 'ord-101',
       itemId: 'inv-05',
-      clinicId: 'clinic-riverbend',
+      clinicId: CLINIC_IDS.RIVERBEND,
       medicineName: 'Amoxicillin 500mg Dispersible',
       unit: 'packs',
       quantity: 480,
@@ -249,7 +26,7 @@ export function createSeedState(referenceDate: Date = new Date()): PersistedInve
     {
       id: 'ord-102',
       itemId: 'inv-03',
-      clinicId: 'clinic-highland',
+      clinicId: CLINIC_IDS.HIGHLAND,
       medicineName: 'Oxytocin 10 IU/mL Injection',
       unit: 'ampoules',
       quantity: 160,
@@ -259,8 +36,10 @@ export function createSeedState(referenceDate: Date = new Date()): PersistedInve
       notes: 'Solar cold-box requested for maternal delivery ward replenishment.',
     },
   ];
+}
 
-  const auditLog = [
+function createSeedAuditLog(isoNow: string): readonly AuditEntry[] {
+  return [
     {
       id: 'aud-01',
       timestamp: isoNow,
@@ -289,12 +68,19 @@ export function createSeedState(referenceDate: Date = new Date()): PersistedInve
       notes: 'Priority air-drop resupply scheduled following stockout alert.',
     },
   ];
+}
 
+/**
+ * Generates realistic, clinically grounded last-mile healthcare supply chain data
+ * anchored dynamically to the reference date so expiry and stockout forecasts are always current.
+ */
+export function createSeedState(referenceDate: Date = new Date()): PersistedInventoryState {
+  const isoNow = referenceDate.toISOString();
   return {
     version: 1,
-    clinics,
-    items,
-    orders,
-    auditLog,
+    clinics: SEED_CLINICS,
+    items: createSeedInventoryItems(referenceDate),
+    orders: createSeedOrders(referenceDate),
+    auditLog: createSeedAuditLog(isoNow),
   };
 }

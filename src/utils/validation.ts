@@ -1,23 +1,19 @@
-import {
-  AccessCondition,
-  DispatchStatus,
-  MedicineCategory,
-  PersistedInventoryState,
-  TransactionType,
-} from '../types/inventory.ts';
-import { STORAGE_CONFIG, VALIDATION_LIMITS } from '../config/constants.ts';
+import { MedicineCategory, TransactionType } from '../types/inventory.ts';
+import { VALIDATION_LIMITS } from '../config/constants.ts';
 
+export {
+  isValidPersistedState,
+  MAX_STORAGE_PAYLOAD_BYTES,
+  safeParsePersistedJson,
+} from './stateSchema.ts';
+
+// eslint-disable-next-line no-control-regex
 const CONTROL_CHAR_PATTERN = /[\u0000-\u001F\u007F]/g;
 const HTML_ANGLE_PATTERN = /[<>]/g;
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const FORMULA_PREFIX_PATTERN = /^[=+\-@\t\r]/;
-const FORBIDDEN_OBJECT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
-export const MAX_STORAGE_PAYLOAD_BYTES = STORAGE_CONFIG.MAX_PAYLOAD_BYTES;
-
-const VALID_ACCESS_CONDITIONS = new Set<string>(Object.values(AccessCondition));
 const VALID_CATEGORIES = new Set<string>(Object.values(MedicineCategory));
-const VALID_DISPATCH_STATUSES = new Set<string>(Object.values(DispatchStatus));
 const VALID_TRANSACTION_TYPES = new Set<string>(Object.values(TransactionType));
 
 /** Runtime type guard for MedicineCategory enum values. */
@@ -85,124 +81,6 @@ export function buildSafeCsv(
   return [headerLine, ...dataLines].join('\r\n');
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    return false;
-  }
-  return Object.keys(value).every((key) => !FORBIDDEN_OBJECT_KEYS.has(key));
-}
-
-function isNonNegativeFiniteNumber(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value) && value >= 0;
-}
-
-function isValidClinicRecord(value: unknown): boolean {
-  return (
-    isPlainObject(value) &&
-    typeof value.id === 'string' &&
-    typeof value.name === 'string' &&
-    typeof value.region === 'string' &&
-    isNonNegativeFiniteNumber(value.catchmentPopulation) &&
-    isNonNegativeFiniteNumber(value.distanceKm) &&
-    isNonNegativeFiniteNumber(value.baseLeadTimeDays) &&
-    typeof value.accessCondition === 'string' &&
-    VALID_ACCESS_CONDITIONS.has(value.accessCondition) &&
-    typeof value.coldChainCapable === 'boolean' &&
-    typeof value.coordinatorName === 'string'
-  );
-}
-
-function isValidInventoryItemRecord(value: unknown): boolean {
-  return (
-    isPlainObject(value) &&
-    typeof value.id === 'string' &&
-    typeof value.clinicId === 'string' &&
-    typeof value.name === 'string' &&
-    typeof value.genericCode === 'string' &&
-    typeof value.category === 'string' &&
-    VALID_CATEGORIES.has(value.category) &&
-    typeof value.unit === 'string' &&
-    isNonNegativeFiniteNumber(value.currentStock) &&
-    typeof value.coldChainRequired === 'boolean' &&
-    typeof value.lotNumber === 'string' &&
-    typeof value.expiryDate === 'string' &&
-    isValidIsoDate(value.expiryDate) &&
-    Array.isArray(value.dailyDispenseHistory) &&
-    value.dailyDispenseHistory.every(isNonNegativeFiniteNumber) &&
-    typeof value.lastUpdatedAt === 'string'
-  );
-}
-
-function isValidResupplyOrderRecord(value: unknown): boolean {
-  return (
-    isPlainObject(value) &&
-    typeof value.id === 'string' &&
-    typeof value.itemId === 'string' &&
-    typeof value.clinicId === 'string' &&
-    typeof value.medicineName === 'string' &&
-    typeof value.unit === 'string' &&
-    typeof value.quantity === 'number' &&
-    Number.isFinite(value.quantity) &&
-    value.quantity > 0 &&
-    typeof value.status === 'string' &&
-    VALID_DISPATCH_STATUSES.has(value.status) &&
-    typeof value.createdAt === 'string' &&
-    typeof value.estimatedArrivalDate === 'string' &&
-    typeof value.notes === 'string'
-  );
-}
-
-function isValidAuditEntryRecord(value: unknown): boolean {
-  return (
-    isPlainObject(value) &&
-    typeof value.id === 'string' &&
-    typeof value.timestamp === 'string' &&
-    typeof value.type === 'string' &&
-    VALID_TRANSACTION_TYPES.has(value.type) &&
-    typeof value.clinicName === 'string' &&
-    typeof value.medicineName === 'string' &&
-    typeof value.quantityDelta === 'number' &&
-    Number.isFinite(value.quantityDelta) &&
-    typeof value.notes === 'string'
-  );
-}
-
-/** Parses persisted JSON safely with payload size bounds and prototype-pollution filtering. */
-export function safeParsePersistedJson(raw: string): unknown {
-  if (raw.length > STORAGE_CONFIG.MAX_PAYLOAD_BYTES) {
-    return null;
-  }
-  try {
-    return JSON.parse(raw, (key, value: unknown) =>
-      FORBIDDEN_OBJECT_KEYS.has(key) ? undefined : value
-    );
-  } catch {
-    return null;
-  }
-}
-
-/** Strict runtime type guard validating persisted state payloads before hydration. */
-export function isValidPersistedState(payload: unknown): payload is PersistedInventoryState {
-  if (!isPlainObject(payload) || payload.version !== STORAGE_CONFIG.SCHEMA_VERSION) {
-    return false;
-  }
-  if (
-    !Array.isArray(payload.clinics) ||
-    !Array.isArray(payload.items) ||
-    !Array.isArray(payload.orders) ||
-    !Array.isArray(payload.auditLog)
-  ) {
-    return false;
-  }
-  return (
-    payload.clinics.length > 0 &&
-    payload.clinics.every(isValidClinicRecord) &&
-    payload.items.every(isValidInventoryItemRecord) &&
-    payload.orders.every(isValidResupplyOrderRecord) &&
-    payload.auditLog.every(isValidAuditEntryRecord)
-  );
-}
-
 export interface NewMedicineValidationResult {
   readonly valid: boolean;
   readonly errors: Readonly<Record<string, string>>;
@@ -221,24 +99,38 @@ export interface NewMedicineDraft {
   readonly coldChainRequired: boolean;
 }
 
+function validateClinicAssignment(
+  draft: NewMedicineDraft,
+  validClinicIds: ReadonlySet<string>,
+  coldChainCapableClinicIds?: ReadonlySet<string>
+): Record<string, string> {
+  if (!validClinicIds.has(draft.clinicId)) {
+    return { clinicId: 'Select a valid remote clinic.' };
+  }
+  const lacksColdChain =
+    draft.coldChainRequired &&
+    Boolean(coldChainCapableClinicIds) &&
+    !coldChainCapableClinicIds?.has(draft.clinicId);
+  if (lacksColdChain) {
+    return {
+      coldChainRequired:
+        'Selected clinic lacks 2-8°C cold-chain storage. Assign to a cold-chain equipped clinic.',
+    };
+  }
+  return {};
+}
+
 /** Validates all fields for a new medicine record, including cold-chain compatibility. */
 export function validateNewMedicineDraft(
   draft: NewMedicineDraft,
   validClinicIds: ReadonlySet<string>,
   coldChainCapableClinicIds?: ReadonlySet<string>
 ): NewMedicineValidationResult {
-  const errors: Record<string, string> = {};
-
-  if (!validClinicIds.has(draft.clinicId)) {
-    errors.clinicId = 'Select a valid remote clinic.';
-  } else if (
-    draft.coldChainRequired &&
-    coldChainCapableClinicIds &&
-    !coldChainCapableClinicIds.has(draft.clinicId)
-  ) {
-    errors.coldChainRequired =
-      'Selected clinic lacks 2-8°C cold-chain storage. Assign to a cold-chain equipped clinic.';
-  }
+  const errors: Record<string, string> = validateClinicAssignment(
+    draft,
+    validClinicIds,
+    coldChainCapableClinicIds
+  );
 
   if (sanitizeTextInput(draft.name, VALIDATION_LIMITS.MAX_MEDICINE_NAME_LENGTH).length < 2) {
     errors.name = 'Medicine name must be at least 2 characters.';

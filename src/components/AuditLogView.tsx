@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { RotateCcw } from 'lucide-react';
-import { AuditEntry, TransactionType } from '../types/inventory.ts';
+import { type AuditEntry, TransactionType } from '../types/inventory.ts';
 import { isTransactionType } from '../utils/validation.ts';
 import {
   formatNumber,
